@@ -19,9 +19,10 @@ import {
   signInWithCredential,
   signInWithPopup,
   signOut,
+  updateProfile,
   User as FirebaseUser,
 } from "firebase/auth";
-import { doc, getDoc, setDoc, Timestamp } from "firebase/firestore";
+import { doc, getDoc, setDoc, updateDoc, Timestamp } from "firebase/firestore";
 import { auth, db } from "../firebaseConfig";
 
 let GoogleSignin: any = null;
@@ -45,6 +46,8 @@ interface AuthContextType {
   signInWithGoogle: () => Promise<void>;
   /** Signs the user out of Firebase. */
   logout: () => Promise<void>;
+  /** Changes the user's display name in Firebase Auth and their Firestore user doc. */
+  updateDisplayName: (name: string) => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextType>({
@@ -52,6 +55,7 @@ const AuthContext = createContext<AuthContextType>({
   isLoading: true,
   signInWithGoogle: async () => {},
   logout: async () => {},
+  updateDisplayName: async () => {},
 });
 
 // ─── Provider ─────────────────────────────────────────────────────────────────
@@ -137,8 +141,20 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   }
 
+  // Firebase mutates the same User object in place, so bump a counter to re-render consumers
+  const [, setProfileVersion] = useState(0);
+
+  async function updateDisplayName(name: string) {
+    if (!auth.currentUser) return;
+    await updateProfile(auth.currentUser, { displayName: name });
+    await updateDoc(doc(db, "users", auth.currentUser.uid), { displayName: name });
+    setProfileVersion((v) => v + 1);
+  }
+
   return (
-    <AuthContext.Provider value={{ user, isLoading, signInWithGoogle, logout }}>
+    <AuthContext.Provider
+      value={{ user, isLoading, signInWithGoogle, logout, updateDisplayName }}
+    >
       {children}
     </AuthContext.Provider>
   );

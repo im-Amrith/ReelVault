@@ -1,11 +1,11 @@
 import React, { useCallback, useEffect, useState } from "react";
-import { View, Text, TouchableOpacity, FlatList, ActivityIndicator, Modal, TextInput, ImageBackground, Image, Platform, KeyboardAvoidingView, ScrollView, StyleSheet } from "react-native";
+import { View, Text, TouchableOpacity, FlatList, ActivityIndicator, Modal, TextInput, ImageBackground, Image, Platform, KeyboardAvoidingView, ScrollView, StyleSheet, Alert } from "react-native";
 import { Feather } from "@expo/vector-icons";
 import * as ImagePicker from "expo-image-picker";
-import * as FileSystem from "expo-file-system/legacy";
+import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
 import ReelThumbnail from "../components/ReelThumbnail";
 import BottomNavBar from "../components/BottomNavBar";
-import { getReelsByCategory, updateCategory } from "../services/firestore";
+import { getReelsByCategory, updateCategory, deleteCategoryWithReels } from "../services/firestore";
 import { Colors } from "../constants/colors";
 import type { Reel, Category } from "../types/schema";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -16,6 +16,7 @@ interface CategoryScreenProps {
   onTabPress?: (tabKey: string) => void;
   onPlayReel?: (reel: Reel) => void;
   onCategoryUpdated?: (category: Category) => void;
+  onCategoryDeleted?: () => void;
 }
 
 export default function CategoryScreen({
@@ -23,7 +24,8 @@ export default function CategoryScreen({
   onBack,
   onTabPress,
   onPlayReel,
-  onCategoryUpdated
+  onCategoryUpdated,
+  onCategoryDeleted,
 }: CategoryScreenProps) {
   const insets = useSafeAreaInsets();
   const [reels, setReels] = useState<Reel[]>([]);
@@ -34,6 +36,8 @@ export default function CategoryScreen({
   const [editName, setEditName] = useState(category.name);
   const [editCover, setEditCover] = useState(category.coverImage || "");
   const [isSavingCategory, setIsSavingCategory] = useState(false);
+  const [isProcessingCover, setIsProcessingCover] = useState(false);
+  const [isDeletingCategory, setIsDeletingCategory] = useState(false);
 
   useEffect(() => {
     fetchReels();
@@ -61,21 +65,58 @@ export default function CategoryScreen({
     let result = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: ImagePicker.MediaTypeOptions.Images,
       allowsEditing: true,
-      aspect: [16, 9],
+      aspect: [4, 5],
       quality: 0.8,
     });
 
     if (!result.canceled && result.assets[0]) {
-      const sourceUri = result.assets[0].uri;
+      // Shrink the image and keep it as a data URI in the category document, so the
+      // cover survives reinstalls and shows on every device (Firestore docs max out at 1 MB).
+      setIsProcessingCover(true);
       try {
-        const filename = sourceUri.split('/').pop() || `cover_${Date.now()}.jpg`;
-        const destPath = `${FileSystem.documentDirectory}${filename}`;
-        await FileSystem.copyAsync({ from: sourceUri, to: destPath });
-        setEditCover(destPath);
+        const rendered = await ImageManipulator.manipulate(result.assets[0].uri)
+          .resize({ width: 720 })
+          .renderAsync();
+        const saved = await rendered.saveAsync({
+          format: SaveFormat.JPEG,
+          compress: 0.6,
+          base64: true,
+        });
+        setEditCover(`data:image/jpeg;base64,${saved.base64}`);
       } catch (e) {
-        setEditCover(sourceUri); 
+        console.error("Failed to process cover image:", e);
+        Alert.alert("Error", "Couldn't use that image. Try another one.");
+      } finally {
+        setIsProcessingCover(false);
       }
     }
+  };
+
+  const handleDeleteCategory = () => {
+    Alert.alert(
+      "Delete Category",
+      `Delete "${category.name}" and all ${reelCount} ${reelCount === 1 ? "reel" : "reels"} in it? This cannot be undone.`,
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Delete",
+          style: "destructive",
+          onPress: async () => {
+            setIsDeletingCategory(true);
+            try {
+              await deleteCategoryWithReels(category.userId, category.id);
+              setIsEditModalVisible(false);
+              onCategoryDeleted?.();
+            } catch (error) {
+              console.error("Failed to delete category:", error);
+              Alert.alert("Error", "Failed to delete category.");
+            } finally {
+              setIsDeletingCategory(false);
+            }
+          },
+        },
+      ]
+    );
   };
 
   const handleSaveCategory = async () => {
@@ -99,9 +140,9 @@ export default function CategoryScreen({
   const ListHeader = () => (
     <View className="mb-4">
       {category.coverImage ? (
-        <ImageBackground 
-          source={{ uri: category.coverImage }} 
-          className="w-full h-56 justify-end pb-4" 
+        <ImageBackground
+          source={{ uri: category.coverImage }}
+          className="w-full h-56 justify-end pb-4"
           imageStyle={{ opacity: 0.4 }}
         >
           <View className="flex-row items-center justify-between px-5 absolute top-0 w-full z-10" style={{ paddingTop: insets.top > 0 ? insets.top + 10 : 20 }}>
@@ -200,13 +241,18 @@ export default function CategoryScreen({
       <BottomNavBar activeTab="home" onTabPress={onTabPress} />
 
       {/* Edit Modal */}
-      <Modal visible={isEditModalVisible} animationType="slide" transparent>
-        <KeyboardAvoidingView 
+      <Modal
+        visible={isEditModalVisible}
+        animationType="slide"
+        transparent
+        onRequestClose={() => setIsEditModalVisible(false)}
+      >
+        <KeyboardAvoidingView
           behavior={Platform.OS === "ios" ? "padding" : "height"}
           style={styles.modalContainer}
         >
           <View style={[StyleSheet.absoluteFill, { backgroundColor: "rgba(0,0,0,0.85)" }]} />
-          
+
           <View style={[styles.modalContent, { marginTop: insets.top + 40, marginBottom: insets.bottom + 40 }]}>
             <View style={styles.modalHeader}>
               <Text style={styles.modalTitle}>Edit Category</Text>
@@ -214,7 +260,7 @@ export default function CategoryScreen({
                 <Feather name="x" size={24} color="#FFF" />
               </TouchableOpacity>
             </View>
-            
+
             <ScrollView style={styles.modalScroll} keyboardShouldPersistTaps="handled">
               <Text style={styles.inputLabel}>Category Name</Text>
               <TextInput
@@ -224,10 +270,14 @@ export default function CategoryScreen({
                 placeholder="Name"
                 placeholderTextColor="#666"
               />
-              
+
               <Text style={styles.inputLabel}>Cover Image</Text>
               <TouchableOpacity onPress={pickImage} activeOpacity={0.8} style={styles.imagePickerBtn}>
-                {editCover ? (
+                {isProcessingCover ? (
+                  <View style={styles.imagePickerEmpty}>
+                    <ActivityIndicator color="#FFF" />
+                  </View>
+                ) : editCover ? (
                   <>
                     <Image source={{ uri: editCover }} style={styles.previewImage} />
                     <View style={styles.imagePickerOverlay}>
@@ -242,17 +292,34 @@ export default function CategoryScreen({
                   </View>
                 )}
               </TouchableOpacity>
+              {editCover ? (
+                <TouchableOpacity onPress={() => setEditCover("")} style={styles.removeCoverBtn}>
+                  <Text style={styles.removeCoverText}>Remove cover</Text>
+                </TouchableOpacity>
+              ) : null}
             </ScrollView>
-            
-            <TouchableOpacity 
-              style={[styles.saveButton, isSavingCategory && { opacity: 0.7 }]} 
+
+            <TouchableOpacity
+              style={[styles.saveButton, isSavingCategory && { opacity: 0.7 }]}
               onPress={handleSaveCategory}
-              disabled={isSavingCategory}
+              disabled={isSavingCategory || isProcessingCover || isDeletingCategory}
             >
               {isSavingCategory ? (
                 <ActivityIndicator color="#000" />
               ) : (
                 <Text style={styles.saveButtonText}>Save Category</Text>
+              )}
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={[styles.deleteButton, isDeletingCategory && { opacity: 0.7 }]}
+              onPress={handleDeleteCategory}
+              disabled={isSavingCategory || isDeletingCategory}
+            >
+              {isDeletingCategory ? (
+                <ActivityIndicator color="#FF3B30" />
+              ) : (
+                <Text style={styles.deleteButtonText}>Delete Category & Reels</Text>
               )}
             </TouchableOpacity>
           </View>
@@ -364,6 +431,29 @@ const styles = StyleSheet.create({
   },
   saveButtonText: {
     color: "#000",
+    fontSize: 16,
+    fontWeight: "bold",
+  },
+  removeCoverBtn: {
+    alignSelf: "flex-start",
+    paddingVertical: 10,
+  },
+  removeCoverText: {
+    color: "#AAA",
+    fontSize: 14,
+    textDecorationLine: "underline",
+  },
+  deleteButton: {
+    borderRadius: 16,
+    padding: 16,
+    alignItems: "center",
+    justifyContent: "center",
+    marginTop: 12,
+    borderWidth: 1,
+    borderColor: "#FF3B30",
+  },
+  deleteButtonText: {
+    color: "#FF3B30",
     fontSize: 16,
     fontWeight: "bold",
   },

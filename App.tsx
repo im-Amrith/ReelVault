@@ -1,13 +1,14 @@
 import "./global.css";
 import React, { useCallback, useEffect, useState } from "react";
 import { ShareIntentProvider, useShareIntentContext } from "expo-share-intent";
-import { View, ScrollView, ActivityIndicator } from "react-native";
+import { View, ScrollView, ActivityIndicator, BackHandler } from "react-native";
 import { StatusBar } from "expo-status-bar";
 import {
   SafeAreaProvider,
   SafeAreaView,
 } from "react-native-safe-area-context";
 import { AuthProvider, useAuth } from "./contexts/AuthContext";
+import { RemindersProvider, useReminders } from "./contexts/RemindersContext";
 import Header from "./components/Header";
 import CategoryGrid from "./components/CategoryGrid";
 import RemindersSection from "./components/RemindersSection";
@@ -29,6 +30,7 @@ type Screen = "home" | "category" | "search" | "reminders" | "profile" | "playRe
 
 function AppContent() {
   const { user, isLoading } = useAuth();
+  const { refreshReminders } = useReminders();
   const [currentScreen, setCurrentScreen] = useState<Screen>("home");
   const [showAddReel, setShowAddReel] = useState(false);
   const [showAddReminder, setShowAddReminder] = useState(false);
@@ -58,6 +60,8 @@ function AppContent() {
   // Track which category the user tapped
   const [activeCategory, setActiveCategory] = useState<Category | null>(null);
   const [activeReel, setActiveReel] = useState<any>(null);
+  // Screen to return to when the player closes (category or search)
+  const [playerReturnScreen, setPlayerReturnScreen] = useState<Screen>("home");
 
   // Fetch categories from Firestore
   const fetchCategories = useCallback(async () => {
@@ -86,6 +90,34 @@ function AppContent() {
       fetchCategories();
     }
   }, [currentScreen]);
+
+  // Android hardware back button: step back through the app instead of exiting
+  useEffect(() => {
+    const sub = BackHandler.addEventListener("hardwareBackPress", () => {
+      if (showAddReminder) {
+        setShowAddReminder(false);
+        setRemindersRefreshKey((k) => k + 1);
+        refreshReminders();
+        return true;
+      }
+      if (showAddReel) {
+        setShowAddReel(false);
+        setSharedUrl(undefined);
+        fetchCategories();
+        return true;
+      }
+      if (currentScreen === "playReel") {
+        setCurrentScreen(playerReturnScreen);
+        return true;
+      }
+      if (currentScreen !== "home") {
+        setCurrentScreen("home");
+        return true;
+      }
+      return false; // On home: let Android exit the app
+    });
+    return () => sub.remove();
+  }, [showAddReminder, showAddReel, currentScreen, playerReturnScreen, fetchCategories, refreshReminders]);
 
   // Loading state — show spinner while auth resolves
   if (isLoading) {
@@ -116,6 +148,7 @@ function AppContent() {
 
   const handlePlayReel = (reel: any) => {
     setActiveReel(reel);
+    if (currentScreen !== "playReel") setPlayerReturnScreen(currentScreen);
     setCurrentScreen("playReel");
   };
 
@@ -154,6 +187,12 @@ function AppContent() {
               setActiveCategory(updatedCat);
               fetchCategories();
             }}
+            onCategoryDeleted={() => {
+              setActiveCategory(null);
+              setCurrentScreen("home");
+              fetchCategories();
+              refreshReminders(); // reminders on the deleted reels are gone too
+            }}
           />
         ) : null;
       default:
@@ -164,7 +203,10 @@ function AppContent() {
               contentContainerStyle={{ paddingBottom: 100 }}
               showsVerticalScrollIndicator={false}
             >
-              <Header onAddReel={() => setShowAddReel(true)} />
+              <Header
+                onAddReel={() => setShowAddReel(true)}
+                onOpenSettings={() => setCurrentScreen("profile")}
+              />
               <CategoryGrid
                 categories={categories}
                 isLoading={categoriesLoading}
@@ -183,13 +225,13 @@ function AppContent() {
       <View style={{ flex: 1, display: currentScreen === "playReel" ? "none" : "flex" }}>
         {renderScreen()}
       </View>
-      
+
       {activeReel && (
         <View style={{ flex: 1, display: currentScreen === "playReel" ? "flex" : "none", position: "absolute", top: 0, left: 0, right: 0, bottom: 0, zIndex: 40 }}>
           <PlayReelScreen
             key={activeReel.id}
             reel={activeReel}
-            onClose={() => setCurrentScreen("category")}
+            onClose={() => setCurrentScreen(playerReturnScreen)}
             isActive={currentScreen === "playReel"}
           />
         </View>
@@ -205,6 +247,7 @@ function AppContent() {
             onClose={() => {
               setShowAddReminder(false);
               setRemindersRefreshKey((k) => k + 1);
+              refreshReminders();
             }}
           />
         </View>
@@ -220,10 +263,12 @@ export default function App() {
     <SafeAreaProvider>
       <ShareIntentProvider>
         <AuthProvider>
-          <SafeAreaView className="flex-1 bg-black">
-            <StatusBar style="light" />
-            <AppContent />
-          </SafeAreaView>
+          <RemindersProvider>
+            <SafeAreaView className="flex-1 bg-black">
+              <StatusBar style="light" />
+              <AppContent />
+            </SafeAreaView>
+          </RemindersProvider>
         </AuthProvider>
       </ShareIntentProvider>
     </SafeAreaProvider>

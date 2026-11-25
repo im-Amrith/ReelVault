@@ -42,7 +42,15 @@
           "customScheme": "reelvault"
         }
       ],
-      "expo-video"
+      "expo-video",
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/android-icon-monochrome.png",
+          "color": "#F06543"
+        }
+      ],
+      "expo-font"
     ]
   }
 }

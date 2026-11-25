@@ -11,6 +11,7 @@ import {
     where,
     orderBy,
     Timestamp,
+    writeBatch,
 } from "firebase/firestore";
 import { db } from "../firebaseConfig";
 import type { Category, Reel, Reminder } from "../types/schema";
@@ -60,6 +61,43 @@ export async function updateCategory(
 ): Promise<void> {
     const categoryRef = doc(db, "categories", categoryId);
     await updateDoc(categoryRef, updates);
+}
+
+/**
+ * Delete a category together with every reel in it and any reminders
+ * attached to those reels.
+ */
+export async function deleteCategoryWithReels(
+    userId: string,
+    categoryId: string
+): Promise<void> {
+    const reelsSnap = await getDocs(
+        query(collection(db, "reels"), where("categoryId", "==", categoryId))
+    );
+    const reelIds = new Set(reelsSnap.docs.map((d) => d.id));
+
+    const remindersSnap = reelIds.size
+        ? await getDocs(
+              query(collection(db, "reminders"), where("userId", "==", userId))
+          )
+        : null;
+    const reminderRefs =
+        remindersSnap?.docs
+            .filter((d) => reelIds.has(d.data().reelId))
+            .map((d) => d.ref) ?? [];
+
+    // Category goes last so a partial failure never leaves orphaned reels behind
+    const refs = [
+        ...reminderRefs,
+        ...reelsSnap.docs.map((d) => d.ref),
+        doc(db, "categories", categoryId),
+    ];
+    // Firestore batches hold at most 500 writes
+    for (let i = 0; i < refs.length; i += 500) {
+        const batch = writeBatch(db);
+        refs.slice(i, i + 500).forEach((ref) => batch.delete(ref));
+        await batch.commit();
+    }
 }
 
 // ─── Reels ────────────────────────────────────────────────────────────────────

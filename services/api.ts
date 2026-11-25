@@ -1,6 +1,11 @@
 // RapidAPI Instagram Scraper Service
 // Fetches raw .mp4 video and .jpg thumbnail URLs from an Instagram post.
 
+// "IG Downloader API" on RapidAPI — replacement for Instagram Scraper Stable API,
+// which is discontinued. Override with EXPO_PUBLIC_RAPIDAPI_HOST if it changes again.
+const RAPIDAPI_HOST =
+  process.env.EXPO_PUBLIC_RAPIDAPI_HOST || "ig-downloader-api.p.rapidapi.com";
+
 interface InstagramData {
   videoUrl: string;
   thumbnailUrl: string;
@@ -19,13 +24,13 @@ export async function fetchInstagramData(url: string): Promise<InstagramData> {
     headers: {
       "Content-Type": "application/json",
       "x-rapidapi-key": process.env.EXPO_PUBLIC_RAPIDAPI_KEY || "",
-      "x-rapidapi-host": "instagram-scraper-stable-api.p.rapidapi.com",
+      "x-rapidapi-host": RAPIDAPI_HOST,
     },
   };
 
   try {
-    // Endpoint: "Detailed Reel Data" from Instagram Scraper Stable API
-    const ENDPOINT_URL = `https://instagram-scraper-stable-api.p.rapidapi.com/get_media_data.php?reel_post_code_or_url=${encodeURIComponent(url)}&type=reel`;
+    // Endpoint: "Detailed Reel Data" (same path and response format as the old Instagram Scraper Stable API)
+    const ENDPOINT_URL = `https://${RAPIDAPI_HOST}/get_media_data.php?reel_post_code_or_url=${encodeURIComponent(url)}&type=reel`;
 
     console.log("Fetching Instagram data from:", ENDPOINT_URL);
     const response = await fetch(ENDPOINT_URL, options);

@@ -28,8 +28,8 @@ export default function ReelThumbnail({ reel, onPlayReel }: ReelThumbnailProps) 
   const hasThumbnail = !!reel.thumbnailUrl;
 
   const handlePress = () => {
-    // If we have a direct video URL, open the in-app player
-    if (reel.videoUrl && onPlayReel) {
+    // Always use the in-app player — it refreshes expired/missing video links itself
+    if (onPlayReel) {
       onPlayReel(reel);
       return;
     }

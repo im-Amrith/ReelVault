@@ -10,6 +10,7 @@ import { Feather } from "@expo/vector-icons";
 import ReminderCard from "../components/ReminderCard";
 import BottomNavBar from "../components/BottomNavBar";
 import { useAuth } from "../contexts/AuthContext";
+import { useReminders } from "../contexts/RemindersContext";
 import {
     getAllPendingReminders,
     getCompletedReminders,
@@ -84,6 +85,7 @@ export default function RemindersScreen({
     refreshKey,
 }: RemindersScreenProps) {
     const { user } = useAuth();
+    const { refreshReminders } = useReminders();
     const [reminders, setReminders] = useState<Reminder[]>([]);
     const [isLoading, setIsLoading] = useState(true);
     const [togglingIds, setTogglingIds] = useState<Set<string>>(new Set());
@@ -120,6 +122,7 @@ export default function RemindersScreen({
 
         try {
             await toggleReminderStatus(reminderId, newStatus);
+            refreshReminders();
         } catch (error) {
             console.error("Toggle failed, refetching:", error);
             // On failure, refetch to restore accurate state

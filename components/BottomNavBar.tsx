@@ -2,18 +2,19 @@ import React from "react";
 import { View, Text, TouchableOpacity } from "react-native";
 import { Feather } from "@expo/vector-icons";
 import { Colors } from "../constants/colors";
+import { useReminders } from "../contexts/RemindersContext";
 
 interface NavItem {
     key: string;
     label: string;
     icon: keyof typeof Feather.glyphMap;
-    badge?: string;
+    showReminderCount?: boolean;
 }
 
 const NAV_ITEMS: NavItem[] = [
     { key: "home", label: "Home", icon: "home" },
     { key: "search", label: "Search", icon: "search" },
-    { key: "reminders", label: "Reminders", icon: "bell", badge: "9" },
+    { key: "reminders", label: "Reminders", icon: "bell", showReminderCount: true },
     { key: "profile", label: "Profile", icon: "user" },
 ];
 
@@ -26,6 +27,9 @@ export default function BottomNavBar({
     activeTab = "home",
     onTabPress,
 }: BottomNavBarProps) {
+    const { activeCount } = useReminders();
+    const countLabel = activeCount > 9 ? "9+" : String(activeCount);
+
     return (
         <View className="absolute bottom-6 left-5 right-5">
             <View className="bg-[#121212] rounded-full flex-row justify-around items-center py-3 px-4 border border-[#222]">
@@ -44,10 +48,10 @@ export default function BottomNavBar({
                                     size={22}
                                     color={isActive ? Colors.accent : Colors.textMuted}
                                 />
-                                {item.badge && (
-                                    <View className="absolute -top-1.5 -right-2.5 bg-accent w-4 h-4 rounded-full items-center justify-center">
+                                {item.showReminderCount && activeCount > 0 && (
+                                    <View className="absolute -top-1.5 -right-2.5 bg-accent min-w-4 h-4 px-0.5 rounded-full items-center justify-center">
                                         <Text className="text-white text-[8px] font-bold">
-                                            {item.badge}
+                                            {countLabel}
                                         </Text>
                                     </View>
                                 )}

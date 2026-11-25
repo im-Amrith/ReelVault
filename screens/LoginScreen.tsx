@@ -1,5 +1,5 @@
 import React from "react";
-import { View, Text, TouchableOpacity, ActivityIndicator } from "react-native";
+import { View, Text, TouchableOpacity, ActivityIndicator, Image } from "react-native";
 import { Feather } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import { useAuth } from "../contexts/AuthContext";
@@ -12,9 +12,10 @@ export default function LoginScreen() {
     <View className="flex-1 bg-black items-center justify-center px-8">
       {/* Logo & Branding */}
       <View className="items-center mb-12">
-        <View className="w-20 h-20 bg-white rounded-3xl items-center justify-center mb-6">
-          <Feather name="zap" size={40} color="#000000" />
-        </View>
+        <Image
+          source={require("../assets/images/logo.png")}
+          style={{ width: 88, height: 88, marginBottom: 24 }}
+        />
         <Text className="text-white text-5xl font-bold mb-2">Reel Vault</Text>
         <Text className="text-gray-400 text-base text-center leading-6">
           Save, organize, and never lose{"\n"}your favourite reels again.
