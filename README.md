@@ -50,6 +50,17 @@ Reel Vault is a React Native (Expo) mobile application designed to help you save
    npx expo start
    ```
 
+## 💻 Website
+
+The `web/` folder is a companion website (Vite + React) for watching and managing the same vault on a laptop. It reads the Firebase config and API keys from the root `.env`, so it shows the same reels, categories, notes and reminders as the app.
+
+```bash
+npm --prefix web install
+npm --prefix web run dev
+```
+
+Then open http://localhost:5173 and sign in with Google. To host it somewhere else, run `npm --prefix web run build`, deploy `web/dist`, and add the domain under **Firebase → Authentication → Settings → Authorized domains**.
+
 ## 🔒 Security
 
 All secrets (`.env`, `google-services.json`, `client_secret_*.json`) are added to `.gitignore` to prevent accidental exposure of API keys and client secrets. The configuration inside `firebaseConfig.ts` is read securely from environment variables.
