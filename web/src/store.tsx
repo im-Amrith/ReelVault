@@ -19,7 +19,7 @@ import {
   updateProfile,
   type User,
 } from "firebase/auth";
-import { doc, getDoc, setDoc, Timestamp, updateDoc } from "firebase/firestore";
+import { doc, getDoc, setDoc, Timestamp, updateDoc } from "firebase/firestore/lite";
 import { auth, db } from "./lib/firebase";
 import { getAllUserReels, getCategories, getPendingReminders } from "./lib/db";
 import type { Category, Reel, Reminder } from "./lib/types";
@@ -67,6 +67,51 @@ interface StoreValue {
 }
 
 const StoreContext = createContext<StoreValue | null>(null);
+
+// ─── Last-seen vault, kept in this browser so revisits paint instantly ──────
+// Fresh data from Firestore replaces it a moment later. Cleared on sign-out.
+
+interface VaultSnapshot {
+  categories: Category[];
+  reels: Reel[];
+  pendingReminders: Reminder[];
+}
+
+const cacheKey = (uid: string) => `rv.vault.${uid}`;
+
+function readVault(uid: string): VaultSnapshot | null {
+  try {
+    const raw = localStorage.getItem(cacheKey(uid));
+    if (!raw) return null;
+    return JSON.parse(raw, (_k, v) =>
+      v && typeof v === "object" && typeof v.__ts === "number" ? Timestamp.fromMillis(v.__ts) : v
+    );
+  } catch {
+    return null;
+  }
+}
+
+function writeVault(uid: string, snap: VaultSnapshot) {
+  try {
+    localStorage.setItem(
+      cacheKey(uid),
+      JSON.stringify(snap, function (this: Record<string, unknown>, k, v) {
+        const raw = this[k];
+        return raw instanceof Timestamp ? { __ts: raw.toMillis() } : v;
+      })
+    );
+  } catch {
+    /* storage full or blocked: the next visit just loads from the network */
+  }
+}
+
+function clearVault(uid: string) {
+  try {
+    localStorage.removeItem(cacheKey(uid));
+  } catch {
+    /* ignore */
+  }
+}
 
 export function StoreProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
@@ -127,6 +172,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }, [toast]);
 
   const logout = useCallback(async () => {
+    if (auth.currentUser) clearVault(auth.currentUser.uid);
     await signOut(auth);
     setCategories([]);
     setReels([]);
@@ -152,6 +198,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       setCategories(cats);
       setReels(allReels);
       setPendingReminders(pending);
+      writeVault(user.uid, { categories: cats, reels: allReels, pendingReminders: pending });
     } catch (error) {
       console.error("Failed to load data:", error);
       toast("Couldn't load your vault. Check your connection.", "error");
@@ -162,7 +209,15 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (user) {
-      setDataLoading(true);
+      const cached = readVault(user.uid);
+      if (cached) {
+        setCategories(cached.categories);
+        setReels(cached.reels);
+        setPendingReminders(cached.pendingReminders);
+        setDataLoading(false);
+      } else {
+        setDataLoading(true);
+      }
       refresh();
     }
   }, [user, refresh]);

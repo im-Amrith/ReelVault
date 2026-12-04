@@ -1,9 +1,8 @@
 // The emerald planet: a WebGL sphere with a custom shader, parked past the
 // top-right corner so only its lit limb and atmosphere show behind the UI.
 //
-// Cost control: one draw call per sphere, ~24 fps cap, paused while the tab is
-// hidden, a single still frame when the user prefers reduced motion, and the
-// pixel ratio capped at 1.5.
+// Cost control: the scene is rendered once (and again only on resize), so the
+// GPU is idle after the first frame. Pixel ratio is capped at 1.5.
 
 import { useEffect, useRef } from "react";
 import * as THREE from "three";
@@ -199,29 +198,26 @@ export default function PlanetCanvas({ onFail }: { onFail: () => void }) {
       // Keep the halo behind the planet body
       halo.position.z = -r * 2;
     };
-    resize();
-    window.addEventListener("resize", resize);
-
-    const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    // The planet is drawn once and then left alone: an animated full-screen
+    // shader would also force every blurred panel above it to re-blur each frame.
     let frame = 0;
-    let last = 0;
-    const start = performance.now();
-    const draw = (now: number) => {
-      frame = requestAnimationFrame(draw);
-      if (document.hidden || now - last < 1000 / 24) return;
-      last = now;
-      time.value = (now - start) / 1000;
-      planet.rotation.y = 0.6 + time.value * 0.006; // a full turn takes ~17 min
-      renderer.render(scene, camera);
+    const draw = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        resize();
+        renderer.render(scene, camera);
+      });
     };
-    if (still) renderer.render(scene, camera);
-    else frame = requestAnimationFrame(draw);
+    draw();
+    window.addEventListener("resize", draw);
+    canvas.addEventListener("webglcontextrestored", draw);
 
     requestAnimationFrame(() => canvas.classList.add("ready"));
 
     return () => {
       cancelAnimationFrame(frame);
-      window.removeEventListener("resize", resize);
+      window.removeEventListener("resize", draw);
+      canvas.removeEventListener("webglcontextrestored", draw);
       geo.dispose();
       planetMat.dispose();
       haloMat.dispose();

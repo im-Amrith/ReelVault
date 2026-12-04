@@ -1,5 +1,5 @@
 // Same Firestore document shapes as the mobile app (types/schema.ts)
-import type { Timestamp } from "firebase/firestore";
+import type { Timestamp } from "firebase/firestore/lite";
 
 export interface Category {
   id: string;

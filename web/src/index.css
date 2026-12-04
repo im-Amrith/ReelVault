@@ -334,13 +334,13 @@ img { display: block; }
 .home-tools { display: flex; gap: 8px; }
 
 .page { max-width: 1300px; margin: 0 auto; }
-.page > * { animation: settle 0.9s cubic-bezier(0.16, 1, 0.3, 1) both; }
-.page > :nth-child(2) { animation-delay: 0.06s; }
-.page > :nth-child(3) { animation-delay: 0.12s; }
-.page > :nth-child(4) { animation-delay: 0.18s; }
-.page > :nth-child(5) { animation-delay: 0.24s; }
-.page > :nth-child(6) { animation-delay: 0.3s; }
-.page > :nth-child(n + 7) { animation-delay: 0.36s; }
+.page > * { animation: settle 0.55s cubic-bezier(0.16, 1, 0.3, 1) both; }
+.page > :nth-child(2) { animation-delay: 0.04s; }
+.page > :nth-child(3) { animation-delay: 0.08s; }
+.page > :nth-child(4) { animation-delay: 0.12s; }
+.page > :nth-child(5) { animation-delay: 0.16s; }
+.page > :nth-child(6) { animation-delay: 0.2s; }
+.page > :nth-child(n + 7) { animation-delay: 0.24s; }
 
 @keyframes settle {
   from { opacity: 0; transform: translateY(18px); filter: blur(6px); }

@@ -10,4 +10,15 @@ export default defineConfig({
   envDir: '..',
   envPrefix: ['VITE_', 'EXPO_PUBLIC_'],
   server: { port: 5173 },
+  build: {
+    rollupOptions: {
+      output: {
+        // Libraries change rarely, so keep them in their own long-cached files
+        manualChunks: {
+          react: ['react', 'react-dom', 'react-dom/client', 'react-router-dom'],
+          firebase: ['firebase/app', 'firebase/auth', 'firebase/firestore/lite'],
+        },
+      },
+    },
+  },
 })
